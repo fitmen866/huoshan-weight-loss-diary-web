@@ -91,28 +91,8 @@
   <script src="index.js"></script>
   <script>
     const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":false,"executable":"index","experimentalVK":false,"fileSizes":{"index.wasm":39514754,"index.data":18584520},"focusCanvas":false,"gdextensionLibs":[],"godotPoolSize":4,"mainPack":"index.data"};
-    const canvas = document.getElementById('canvas');
-    if (/Android/i.test(navigator.userAgent)) {
-      // The Toy iframe can occupy several million physical pixels on a high-density phone.
-      // Keep its CSS size for input and layout, and bound the WebGL drawing buffer.
-      GODOT_CONFIG.canvasResizePolicy = 0;
-      canvas.style.width = '100%';
-      canvas.style.height = '100%';
-      canvas.style.position = 'fixed';
-      canvas.style.inset = '0';
-      function resizeAndroidCanvas() {
-        const { width, height } = canvas.getBoundingClientRect();
-        if (width <= 0 || height <= 0) return;
-        const scale = Math.min(window.devicePixelRatio || 1, 720 / Math.min(width, height));
-        const pixelsWide = Math.max(1, Math.round(width * scale));
-        const pixelsHigh = Math.max(1, Math.round(height * scale));
-        if (canvas.width !== pixelsWide) canvas.width = pixelsWide;
-        if (canvas.height !== pixelsHigh) canvas.height = pixelsHigh;
-      }
-      resizeAndroidCanvas();
-      window.addEventListener('resize', resizeAndroidCanvas);
-    }
     const engine = new Engine(GODOT_CONFIG);
+    const canvas = document.getElementById('canvas');
     const loading = document.getElementById('status');
     const progress = document.getElementById('status-progress');
     const notice = document.getElementById('status-notice');
