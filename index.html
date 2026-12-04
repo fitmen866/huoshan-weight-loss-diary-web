@@ -1,0 +1,400 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>火山的瘦身日记</title>
+  <style>
+    body {
+      margin: 0;
+      overflow: hidden;
+      background: #304441;
+      color: #fff2d9;
+      touch-action: none;
+      font: 16px system-ui, sans-serif;
+    }
+    #canvas { display: block; outline: none; }
+    .overlay {
+      position: fixed;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      text-align: center;
+    }
+    [hidden] { display: none !important; }
+    #status { background: #242424; }
+    #status-splash {
+      position: absolute;
+      inset: 0;
+      margin: auto;
+      max-width: 100%;
+      max-height: 100%;
+    }
+    #status-splash.show-image--false { display: none; }
+    #status-splash.fullsize--true { width: 100%; height: 100%; object-fit: contain; }
+    #status-splash.use-filter--false { image-rendering: pixelated; }
+    #status-progress {
+      position: absolute;
+      bottom: 10%;
+      width: min(50%, 24rem);
+      accent-color: #75bd92;
+    }
+    #status-notice {
+      z-index: 1;
+      margin: 1rem;
+      padding: 1rem;
+      border-radius: 0.5rem;
+      background: #855238;
+      white-space: pre-line;
+    }
+    #orientation-gate { background: radial-gradient(ellipse at center, #4c6c60, #304441 75%); }
+    .gate-controls { padding: 1rem; }
+    #orientation-gate button {
+      display: block;
+      margin: 0 auto;
+      padding: 0.75rem 1.5rem;
+      min-height: 48px;
+      border: 1px solid #ffdcab;
+      border-radius: 0.55rem;
+      background: #ffdcab;
+      color: #3d2b24;
+      font: 700 1.125rem system-ui, sans-serif;
+      cursor: pointer;
+    }
+    #orientation-gate button:disabled { opacity: 0.65; cursor: wait; }
+    #orientation-gate button:focus-visible { outline: 2px solid #fff; outline-offset: 4px; }
+    #orientation-gate #enter-game { background: transparent; color: #fff2d9; border-color: #b8a27d; }
+    #orientation-message { margin: 0.75rem 0; font-size: 0.875rem; }
+    #orientation-message:empty { margin: 0; }
+  </style>
+  <link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png" />
+<link rel="apple-touch-icon" href="index.apple-touch-icon.png"/>
+
+</head>
+<body>
+  <canvas id="canvas" tabindex="0" inert>浏览器不支持游戏画布。</canvas>
+  <noscript>请启用 JavaScript 后游玩。</noscript>
+
+  <div id="status" class="overlay">
+    <img id="status-splash" class="show-image--true fullsize--true use-filter--true" src="index.png" alt="">
+    <progress id="status-progress" aria-label="正在加载游戏"></progress>
+    <div id="status-notice" role="alert" hidden></div>
+  </div>
+  <div id="orientation-gate" class="overlay" hidden>
+    <div class="gate-controls">
+      <button id="rotate-screen" type="button">点击横屏</button>
+      <p id="orientation-message" role="status"></p>
+      <button id="enter-game" type="button" hidden>继续进入游戏</button>
+    </div>
+  </div>
+
+  <script src="index.js"></script>
+  <script>
+    const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":false,"executable":"index","experimentalVK":false,"fileSizes":{"index.wasm":39514754,"index.data":18566976},"focusCanvas":false,"gdextensionLibs":[],"godotPoolSize":4,"mainPack":"index.data"};
+    const canvas = document.getElementById('canvas');
+    if (/Android/i.test(navigator.userAgent)) {
+      // The Toy iframe can occupy several million physical pixels on a high-density phone.
+      // Keep its CSS size for input and layout, and bound the WebGL drawing buffer.
+      GODOT_CONFIG.canvasResizePolicy = 0;
+      canvas.style.width = '100%';
+      canvas.style.height = '100%';
+      canvas.style.position = 'fixed';
+      canvas.style.inset = '0';
+      function resizeAndroidCanvas() {
+        const { width, height } = canvas.getBoundingClientRect();
+        if (width <= 0 || height <= 0) return;
+        const scale = Math.min(window.devicePixelRatio || 1, 720 / Math.min(width, height));
+        const pixelsWide = Math.max(1, Math.round(width * scale));
+        const pixelsHigh = Math.max(1, Math.round(height * scale));
+        if (canvas.width !== pixelsWide) canvas.width = pixelsWide;
+        if (canvas.height !== pixelsHigh) canvas.height = pixelsHigh;
+      }
+      resizeAndroidCanvas();
+      window.addEventListener('resize', resizeAndroidCanvas);
+    }
+    const engine = new Engine(GODOT_CONFIG);
+    const loading = document.getElementById('status');
+    const progress = document.getElementById('status-progress');
+    const notice = document.getElementById('status-notice');
+    const gate = document.getElementById('orientation-gate');
+    const rotate = document.getElementById('rotate-screen');
+    const message = document.getElementById('orientation-message');
+    const enter = document.getElementById('enter-game');
+    const landscapeViewport = window.matchMedia('(orientation: landscape)');
+    let containerLandscape = false;
+    let stopWatchingContainer;
+    let confirmRequestedMode;
+
+    async function loadToySdk() {
+      if (!window.toy) {
+        await new Promise((resolve) => {
+          const sdk = document.createElement('script');
+          sdk.src = 'https://s1.hdslb.com/bfs/seed/toy/app/sdk/toy-sdk.js';
+          sdk.onload = sdk.onerror = resolve;
+          document.head.append(sdk);
+        });
+      }
+      return window.toy;
+    }
+
+    async function withTimeout(promise, ms, fallback) {
+      let timer;
+      try {
+        return await Promise.race([promise, new Promise((resolve) => {
+          timer = setTimeout(resolve, ms, fallback);
+        })]);
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    function createToyCloudSave(sdkReady) {
+      const manifestKey = 'huoshan_save_v1';
+      const chunkKey = (index) => `${manifestKey}_${index}`;
+      // One manifest plus up to 127 ASCII chunks, each within the SDK's byte limit.
+      const chunkSize = 1024;
+      const maxChunks = 127;
+      const localOnly = { status: 'local', revision: '', payload: '' };
+      const unavailable = { ...localOnly, status: 'error' };
+      let toy;
+      let enabled = false;
+      let confirmed = '';
+      let lastAttempt = '';
+      let pending;
+      let onSaved;
+      let onNotice;
+      let timer;
+      let writing = false;
+      let failures = 0;
+      let retryAfter = 0;
+
+      function readManifest(items) {
+        if (items[manifestKey] === undefined) return null;
+        const manifest = JSON.parse(items[manifestKey]);
+        if (!/^[0-9a-f]{32}\.[0-9a-f]{64}$/.test(manifest?.revision) ||
+            !Number.isInteger(manifest.chunks) || manifest.chunks < 1 || manifest.chunks > maxChunks) {
+          throw new Error('Invalid cloud save manifest');
+        }
+        return manifest;
+      }
+
+      function isLocalOnly(error) {
+        return error?.type === 'not_logged_in' || error?.type === 'unsupported' || error?.type === 'not_in_toy';
+      }
+
+      async function readInitial() {
+        toy = await sdkReady;
+        if (!toy || !await toy.isSupport('getCloudStorage') || !await toy.isSupport('setCloudStorage')) return localOnly;
+        const items = await toy.getCloudStorage();
+        const manifest = readManifest(items);
+        if (!manifest) return { ...localOnly, status: 'ready' };
+        const chunks = [];
+        for (let index = 0; index < manifest.chunks; index++) {
+          const part = items[chunkKey(index)];
+          if (typeof part !== 'string' || !part.length || part.length > chunkSize || !/^[A-Za-z0-9+/=]+$/.test(part)) {
+            throw new Error('Incomplete cloud save');
+          }
+          chunks.push(part);
+        }
+        return { status: 'ready', revision: manifest.revision, payload: chunks.join('') };
+      }
+
+      const loaded = withTimeout(readInitial(), 4500, unavailable)
+        .catch((error) => isLocalOnly(error) ? localOnly : unavailable)
+        .then((snapshot) => {
+          enabled = snapshot.status === 'ready';
+          confirmed = snapshot.revision;
+          return snapshot;
+        });
+
+      function schedule(delay = 900) {
+        if (!enabled || writing || !pending || timer !== undefined) return;
+        timer = setTimeout(flush, Math.max(delay, retryAfter - Date.now()));
+      }
+
+      function acknowledge(revision) {
+        confirmed = revision;
+        if (pending?.revision === revision) pending = undefined;
+        lastAttempt = '';
+        failures = 0;
+        retryAfter = 0;
+        onSaved?.(revision);
+      }
+
+      async function flush() {
+        clearTimeout(timer);
+        timer = undefined;
+        if (!enabled || writing || !pending || Date.now() < retryAfter) {
+          schedule();
+          return;
+        }
+        writing = true;
+        let shouldSchedule = true;
+        try {
+          // Check for a changed account or an update from another device before replacing a save.
+          const existing = readManifest(await toy.getCloudStorage([manifestKey]));
+          const current = existing?.revision ?? '';
+          if (lastAttempt && current === lastAttempt) acknowledge(current);
+          if (current !== confirmed) {
+            enabled = false;
+            onNotice?.('云端进度已变化，本机进度已保留。请重新打开游戏同步。');
+            return;
+          }
+          if (!pending) return;
+          const { revision, payload } = pending;
+          const chunks = Math.ceil(payload.length / chunkSize);
+          if (chunks < 1 || chunks > maxChunks) {
+            pending = undefined;
+            onNotice?.('存档超出云端容量，本机进度已保留。');
+            return;
+          }
+          const items = { [manifestKey]: JSON.stringify({ revision, chunks }) };
+          for (let index = 0; index < Math.max(chunks, existing?.chunks ?? 0); index++) {
+            items[chunkKey(index)] = index < chunks ? payload.slice(index * chunkSize, (index + 1) * chunkSize) : '0';
+          }
+          lastAttempt = revision;
+          await toy.setCloudStorage(items);
+          acknowledge(revision);
+        } catch (error) {
+          if (isLocalOnly(error)) {
+            enabled = false;
+            onNotice?.('B 站云存档已断开，本机进度已保留。');
+          } else {
+            failures++;
+            const delay = Number(error?.code) === 307044 ? 8000 : 2000;
+            retryAfter = Date.now() + Math.min(60000, delay * 2 ** (failures - 1));
+            shouldSchedule = failures < 4;
+            if (failures === 1) onNotice?.('云存档暂未同步，本机进度已保留。');
+          }
+        } finally {
+          writing = false;
+          if (shouldSchedule) schedule();
+        }
+      }
+
+      window.addEventListener('online', () => schedule(0));
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) void flush();
+        else schedule(0);
+      });
+
+      return {
+        loaded,
+        connectGame(load, saved, notice) {
+          onSaved = saved;
+          onNotice = notice;
+          void loaded.then(({ status, revision, payload }) => load(status, revision, payload));
+        },
+        blockWrites() { enabled = false; },
+        queue(revision, payload) {
+          if (!enabled) return;
+          pending = { revision, payload };
+          schedule();
+        },
+      };
+    }
+
+    function focusWhenAllowed(element) {
+      if (window === window.top || navigator.userActivation?.isActive) {
+        element.focus({ preventScroll: true });
+      }
+    }
+
+    function openGame() {
+      gate.hidden = true;
+      landscapeViewport.removeEventListener('change', enterIfLandscape);
+      stopWatchingContainer?.();
+      stopWatchingContainer = undefined;
+      canvas.removeAttribute('inert');
+      focusWhenAllowed(canvas);
+    }
+
+    function enterIfLandscape() {
+      if (!gate.hidden && !rotate.disabled && (containerLandscape || landscapeViewport.matches)) {
+        openGame();
+      }
+    }
+
+    const isImmersiveLandscape = (state) => state?.orientation === 'landscape' && state.immersive === true;
+
+    function onContainerChange(state) {
+      containerLandscape = state.orientation === 'landscape';
+      if (isImmersiveLandscape(state)) confirmRequestedMode?.(true);
+      enterIfLandscape();
+    }
+
+    async function rotateAndEnter(toy) {
+      rotate.disabled = true;
+      enter.hidden = true;
+      message.textContent = '正在切换横屏…';
+      try {
+        const changed = new Promise((resolve) => { confirmRequestedMode = resolve; });
+        // The SDK request resolving only means it was sent. Check the actual container mode.
+        const checked = toy.setContainerMode({ orientation: 'landscape', immersive: true })
+          .then(() => toy.getContainerState().catch(() => null))
+          .then((state) => isImmersiveLandscape(state) ? true : changed);
+        if (await withTimeout(Promise.race([changed, checked]), 4000, false)) {
+          openGame();
+          return;
+        }
+      } catch (error) {
+        console.warn('Toy 横屏切换失败', error);
+      } finally {
+        confirmRequestedMode = undefined;
+      }
+      rotate.disabled = false;
+      enterIfLandscape();
+      if (gate.hidden) return;
+      message.textContent = '暂时无法自动横屏，可重试或转动手机后继续。';
+      enter.hidden = false;
+      focusWhenAllowed(rotate);
+    }
+
+    async function start() {
+      const missing = Engine.getMissingFeatures({ threads: false });
+      if (missing.length) throw new Error('当前浏览器缺少运行游戏所需的功能。\n' + missing.join('\n'));
+
+      const sdkReady = loadToySdk().catch(() => null);
+      const toyReady = sdkReady.then(async (toy) => await toy?.isSupport('setContainerMode') ? toy : null).catch(() => null);
+      const cloud = createToyCloudSave(sdkReady);
+      window.toyCloudSave = cloud;
+      await Promise.all([cloud.loaded, engine.startGame({
+        onProgress(current, total) {
+          if (total > 0) {
+            progress.max = total;
+            progress.value = current;
+          } else {
+            progress.removeAttribute('value');
+          }
+        },
+      })]);
+
+      const toy = await withTimeout(toyReady, 2500, null);
+      loading.remove();
+      if (!toy) {
+        openGame();
+        return;
+      }
+      rotate.addEventListener('click', () => rotateAndEnter(toy));
+      enter.addEventListener('click', openGame);
+      landscapeViewport.addEventListener('change', enterIfLandscape);
+      try {
+        stopWatchingContainer = toy.onContainerChange(onContainerChange);
+      } catch (error) {
+        console.warn('Toy 无法监听容器方向', error);
+      }
+      gate.hidden = false;
+      enterIfLandscape();
+      if (!gate.hidden) focusWhenAllowed(rotate);
+    }
+
+    start().catch((error) => {
+      console.error(error);
+      progress.hidden = true;
+      notice.textContent = error?.message || String(error);
+      notice.hidden = false;
+    });
+  </script>
+</body>
+</html>
+
