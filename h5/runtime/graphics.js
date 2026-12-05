@@ -3,14 +3,29 @@
   const context=G.canvas.getContext('2d',{alpha:false});
   let ctx=context, baseMatrix;
   const canvasOf=(w,h)=>Object.assign(document.createElement('canvas'),{width:w,height:h});
-  const resources=new Map(),pending=new Set();let textureId=0;
+  const resources=new Map();let textureId=0;
   class Texture extends Base {
     constructor(path,w,h,url=path.slice(6)){super();Object.assign(this,{path,w,h,url});this.id=++textureId;}
     get_size(){return V(this.w,this.h);}get_width(){return this.w;}get_height(){return this.h;}get_rid(){return this;}
-    get bitmap(){
-      if(!this.image){this.image=new Image();this.image.src=this.url;const p=this.image.decode();pending.add(p);p.then(()=>pending.delete(p),e=>{pending.delete(p);console.error('图片加载失败',this.path,e);});}
-      return this.image.complete && this.image.naturalWidth ? this.image : null;
+    prepare(){
+      if(this.source)return Promise.resolve();
+      if(this.preparing)return this.preparing;
+      this.preparing=this.decode().finally(()=>{this.preparing=null;});
+      return this.preparing;
     }
+    async decode(){
+      const img=new Image();
+      img.decoding='async';
+      img.src=this.url;
+      await img.decode();
+      // Keep a drawable raster available even if the WebView drops its decoded image cache.
+      if(!this.url.endsWith('.svg')&&typeof createImageBitmap==='function'){
+        try{this.source=await createImageBitmap(img);return;}catch{/* Use the decoded element on older WebViews. */}
+      }
+      this.source=img;
+    }
+    release(){this.source?.close?.();this.source=null;}
+    get bitmap(){return this.source??null;}
   }
   class AtlasTexture extends Base {
     get_size(){return this.region.size.clone();}get_width(){return this.region.size.x;}get_height(){return this.region.size.y;}
@@ -215,7 +230,5 @@
   Object.assign(G,{load,preload:load,Texture,AtlasTexture,FontVariation:Font,Image:ImageFactory,ImageTexture:{create_from_image:i=>i.finish()},render,flatten,textLines,viewportTexture,
     ResourceLoader:{exists:p=>Object.hasOwn(G.assets,p)||Object.hasOwn(G.resources,p),load},
     RenderingServer:{canvas_item_add_triangle_array(item,idx,points,colors,uvs,unused,bones,tex){for(let i=0;i<idx.length;i+=3){const k=idx.slice(i,i+3);primitive(k.map(j=>points[j]),colors,k.map(j=>uvs[j]),tex);}}},
-    async warm(){const title=G.scripts.art.RUN_ATLAS_PATHS;for(const p of [...title,...title.slice(1).map((_,i)=>'res://assets/title-blends/'+i+'.png'),'res://assets/backgrounds/riverside-panorama.jpg','res://assets/foreground/stone-road.png','res://assets/interface/panel.svg','res://assets/interface/button.svg','res://assets/interface/button-primary.svg']){void load(p)?.bitmap;}
-      await Promise.all([...pending,...['Diary','DiaryTitle','DiaryNumber'].map(f=>document.fonts.load('24px '+f))]);}
   });
 })();

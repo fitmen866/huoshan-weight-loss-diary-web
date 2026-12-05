@@ -91,7 +91,7 @@
   }
   function unlockAudio(){G.resumeAudio();for(const player of G.players)for(const a of player.voices)if(a.loop&&a.paused)a.play().catch(()=>{});}
   function pointer(e){
-    if(!root)return;e.preventDefault();
+    if(!root||root.preparingScene)return;e.preventDefault();
     const at=point(e),over=hit(at),id=e.pointerId,down=e.type==='pointerdown',move=e.type==='pointermove',cancel=e.type==='pointercancel';
     const ev=move?new G.InputEventMouseMotion():new G.InputEventMouseButton();
     Object.assign(ev,{position:at,global_position:at,pressed:down,button_mask:e.buttons&1,button_index:1,canceled:cancel,device:e.pointerType==='touch'?-1:0});
@@ -109,7 +109,7 @@
     else{viewport.handled=false;gui(n,Object.assign(new G.InputEventMouseButton(),{pressed:true,button_index:e.deltaY<0?4:5}),at);}}, {passive:false});
   let armed=null;
   function key(e){
-    if(!root||e.metaKey||e.ctrlKey||e.altKey)return;
+    if(!root||root.preparingScene||e.metaKey||e.ctrlKey||e.altKey)return;
     const code=e.code==='ShiftRight'?'ShiftLeft':e.code,down=e.type==='keydown',action=G.bindings.get(code);
     if(!action&&!['Enter','NumpadEnter','Tab','Escape','F9','KeyM','KeyQ','KeyV','ArrowLeft','ArrowRight'].includes(code))return;
     e.preventDefault();if(down){viewport.showFocus=true;unlockAudio();}
@@ -149,7 +149,7 @@
     const toyHost=window.toy||new URLSearchParams(location.search).get('toy')==='1'||/biliapp|biliDroid/i.test(navigator.userAgent)||/(^|\.)(bilibili\.com|hdslb\.com)$/.test(location.hostname)||/https:\/\/[^/]*(?:bilibili\.com|biligame\.com)\//.test(document.referrer);
     if(toyHost){const sdk=loadToySdk().catch(()=>null);window.toyCloudSave=createToyCloudSave(sdk);if(G.touch)void requestToyLandscape(sdk);}
     await Promise.all([G.warm(),G.warmAudio(),G.migrate().catch(()=>{})]);
-    size();root=G.scripts.game.new();G.root=root;await root.attach();
+    size();root=G.BrowserGame.new();G.root=root;await root.attach();
     loading.hidden=true;frame=requestAnimationFrame(loop);canvas.focus({preventScroll:true});
   }
   start().catch(fail);
