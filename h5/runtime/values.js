@@ -178,7 +178,16 @@ const G = { scripts: Object.create(null) };
     callbacks=[];
     connect(fn) { this.callbacks.push(fn);if(fn.owner?._connections)fn.owner._connections.add(this); }
     emit(...args) { for(const fn of [...this.callbacks]) { if(!fn.owner?._dead) fn(...args); } this.callbacks=this.callbacks.filter(fn=>!fn.owner?._dead); }
-    then(ok) { const listener=v=>{this.callbacks=this.callbacks.filter(f=>f!==listener);ok(v);};this.connect(listener); }
+    wait() {
+      // Register now, before an already queued Toy callback can emit the signal.
+      return new Promise(resolve=>{
+        const listener=value=>{
+          this.callbacks=this.callbacks.filter(fn=>fn!==listener);
+          resolve(value);
+        };
+        this.connect(listener);
+      });
+    }
   }
   const callback=(owner,name)=>Object.assign(owner[name].bind(owner),{owner});
   G.member=(owner,name)=>typeof owner[name]==='function'?callback(owner,name):owner[name];

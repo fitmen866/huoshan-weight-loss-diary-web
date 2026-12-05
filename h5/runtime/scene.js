@@ -4,7 +4,7 @@
   const touch=navigator.maxTouchPoints>0 || matchMedia('(pointer:coarse)').matches;
   const Engine={time_scale:1,physics_ticks_per_second:60,max_physics_steps_per_frame:8,fraction:0,fps:60,
     get_physics_interpolation_fraction(){return this.fraction;},get_frames_per_second(){return this.fps;}};
-  const viewport={size_changed:new Signal(),size:V(1280,720),handled:false,focus:null,
+  const viewport={size_changed:new Signal(),size:V(1280,720),handled:false,focus:null,showFocus:!touch,
     set_input_as_handled(){this.handled=true;},gui_get_focus_owner(){return this.focus;},get_screen_transform(){return new Matrix();}};
   const tree={paused:false,quit(){window.close();}};
   const gameWindow={content_scale_aspect:0};

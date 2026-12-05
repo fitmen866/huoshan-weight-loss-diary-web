@@ -5,10 +5,10 @@
   const canvasOf=(w,h)=>Object.assign(document.createElement('canvas'),{width:w,height:h});
   const resources=new Map(),pending=new Set();let textureId=0;
   class Texture extends Base {
-    constructor(path,w,h){super();Object.assign(this,{path,w,h});this.id=++textureId;}
+    constructor(path,w,h,url=path.slice(6)){super();Object.assign(this,{path,w,h,url});this.id=++textureId;}
     get_size(){return V(this.w,this.h);}get_width(){return this.w;}get_height(){return this.h;}get_rid(){return this;}
     get bitmap(){
-      if(!this.image){this.image=new Image();this.image.src=this.path.slice(6);const p=this.image.decode();pending.add(p);p.then(()=>pending.delete(p),e=>{pending.delete(p);console.error('图片加载失败',this.path,e);});}
+      if(!this.image){this.image=new Image();this.image.src=this.url;const p=this.image.decode();pending.add(p);p.then(()=>pending.delete(p),e=>{pending.delete(p);console.error('图片加载失败',this.path,e);});}
       return this.image.complete && this.image.naturalWidth ? this.image : null;
     }
   }
@@ -157,7 +157,7 @@
       const button=n instanceof G.Button,st=n.disabled?'disabled':n.held||n.button_pressed?'pressed':n.hover?'hover':'normal';
       if(button&&n.material?.params.pulse_scale){const t=n.material.params.pulse_scale;ctx.translate(n.size.x*(1-t)/2,n.size.y*(1-t)/2);ctx.scale(t,t);}
       const style=button?(th[st]??th.normal):th.normal;stylebox(style,bounds);
-      if(button&&G.viewport.focus===n)stylebox(th.focus,bounds);
+      if(button&&G.viewport.showFocus&&G.viewport.focus===n)stylebox(th.focus,bounds);
       const font=th.font??defaultFont,size=th.font_size??16,lines=textLines(n,n.text),lineH=font.get_ascent(size)+font.get_descent(size)+3,align=n.horizontal_alignment??0;
       const tint=th[button&&st!=='normal'?'font_'+st+'_color':'font_color']??th.font_color??Color.WHITE;
       let remaining=n.visible_characters??-1;

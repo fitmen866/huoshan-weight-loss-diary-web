@@ -377,7 +377,7 @@ class S_profile extends G.RefCounted {
     this._cloud_saved = G.JavaScriptBridge.create_callback(G.callback(this, "_confirm_cloud_save"));
     this._cloud_message = G.JavaScriptBridge.create_callback(G.callback(this, "_receive_cloud_notice"));
     this._toy_cloud.connectGame(this._cloud_loaded, this._cloud_saved, this._cloud_message);
-    return (await this._cloud_ready);
+    return (await this._cloud_ready.wait());
   }
   has_toy_cloud() {
     return (!G.eq(this._toy_cloud, null));

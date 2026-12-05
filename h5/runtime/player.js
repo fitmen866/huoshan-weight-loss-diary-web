@@ -1,6 +1,11 @@
 (() => {
   const {canvas,viewport,Engine,Vector2:V}=G;
   const stage=document.querySelector('#stage'),loading=document.querySelector('#loading');
+  // Pointer events drive gameplay. Cancel the parallel native gestures only inside the game.
+  function suppressBrowserGesture(event){if(event.cancelable)event.preventDefault();}
+  for(const type of ['selectstart','dragstart','contextmenu','touchstart','touchmove','touchend','gesturestart','gesturechange','gestureend']){
+    stage.addEventListener(type,suppressBrowserGesture,{capture:true,passive:false});
+  }
   let root,screenScale=1,offset=V(),last=0,accumulator=0,frame=0,boundsKey='';
   const grabs=new Map();let hovered=null;
   function size(){
@@ -90,7 +95,7 @@
     const at=point(e),over=hit(at),id=e.pointerId,down=e.type==='pointerdown',move=e.type==='pointermove',cancel=e.type==='pointercancel';
     const ev=move?new G.InputEventMouseMotion():new G.InputEventMouseButton();
     Object.assign(ev,{position:at,global_position:at,pressed:down,button_mask:e.buttons&1,button_index:1,canceled:cancel,device:e.pointerType==='touch'?-1:0});
-    if(down){unlockAudio();canvas.focus({preventScroll:true});canvas.setPointerCapture(id);}
+    if(down){viewport.showFocus=e.pointerType!=='touch';unlockAudio();canvas.focus({preventScroll:true});canvas.setPointerCapture(id);}
     if(move&&e.pointerType==='mouse'){if(hovered)hovered.hover=false;hovered=over;if(over)over.hover=true;canvas.style.cursor=over instanceof G.Button&&!over.disabled?'pointer':'default';}
     deliver(ev);const n=grabs.get(id)??over;
     if(!viewport.handled&&n&&!n._dead)gui(n,ev,at);
@@ -102,13 +107,12 @@
   canvas.addEventListener('wheel',e=>{e.preventDefault();const at=point(e),n=hit(at);if(!n)return;
     if(n instanceof G.VScrollBar)n.value+=Math.sign(e.deltaY);
     else{viewport.handled=false;gui(n,Object.assign(new G.InputEventMouseButton(),{pressed:true,button_index:e.deltaY<0?4:5}),at);}}, {passive:false});
-  canvas.addEventListener('contextmenu',e=>e.preventDefault());
   let armed=null;
   function key(e){
     if(!root||e.metaKey||e.ctrlKey||e.altKey)return;
     const code=e.code==='ShiftRight'?'ShiftLeft':e.code,down=e.type==='keydown',action=G.bindings.get(code);
     if(!action&&!['Enter','NumpadEnter','Tab','Escape','F9','KeyM','KeyQ','KeyV','ArrowLeft','ArrowRight'].includes(code))return;
-    e.preventDefault();if(down)unlockAudio();
+    e.preventDefault();if(down){viewport.showFocus=true;unlockAudio();}
     const ev=Object.assign(new G.InputEventKey(),{physical_keycode:code,pressed:down,echo:e.repeat,shift_pressed:e.shiftKey});
     if(root.clear_save_dialog.visible&&code==='Escape'&&down){root.clear_save_dialog.hide();return;}
     deliver(ev);
