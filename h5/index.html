@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+  <title>火山的瘦身日记</title>
+  <link rel="icon" href="assets/icon.svg">
+  <style>
+    @font-face{font-family:Diary;src:url("assets/interface/NotoSansSC-Web-Semibold.ttf")}
+    @font-face{font-family:DiaryTitle;src:url("assets/interface/ZCOOLKuaiLe-Title.ttf")}
+    @font-face{font-family:DiaryNumber;src:url("assets/interface/BarlowCondensed-Bold.ttf")}
+    *{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#304441;color:#fff2d9;touch-action:none;overscroll-behavior:none}
+    #stage{position:absolute;inset:0;--safe-left:env(safe-area-inset-left,0px);--safe-right:env(safe-area-inset-right,0px);--safe-top:env(safe-area-inset-top,0px);--safe-bottom:env(safe-area-inset-bottom,0px)}canvas{display:block;width:100%;height:100%;outline:none;user-select:none;-webkit-tap-highlight-color:transparent}
+    #loading{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:1em;background:#304441;font:18px system-ui,sans-serif}
+    #loading img{width:96px;height:96px}#loading[hidden]{display:none}
+    @media(orientation:portrait) and (pointer:coarse){#stage{inset:auto;left:100%;top:0;width:100dvh;height:100dvw;transform-origin:top left;transform:rotate(90deg)}}
+  </style>
+</head>
+<body>
+<main id="stage"><canvas id="canvas" tabindex="0" aria-label="火山的瘦身日记游戏画面"></canvas>
+<div id="loading" role="status"><img src="assets/icon.svg" alt=""><span>正在加载游戏…</span></div></main>
+<noscript>请启用 JavaScript 后游玩。</noscript>
+<script src="runtime/values.js"></script>
+<script src="runtime/scene.js"></script>
+<script src="runtime/graphics.js"></script>
+<script src="runtime/vendor/pako.min.js"></script>
+<script src="runtime/toy.js"></script>
+<script src="runtime/storage.js"></script>
+<script src="game/resources.js"></script>
+<script src="config/单日补给数值.js"></script>
+<script src="config/商店物价.js"></script>
+<script src="config/局内道具数值.js"></script>
+<script src="config/游戏数值.js"></script>
+<script src="config/装备增益.js"></script>
+<script src="config/饮食增益.js"></script>
+<script src="config/教学配置.js"></script>
+<script src="game/balance_settings.js"></script>
+<script src="game/balance.js"></script>
+<script src="game/equipment_bonus_settings.js"></script>
+<script src="game/equipment_bonuses.js"></script>
+<script src="game/campaign.js"></script>
+<script src="game/daily.js"></script>
+<script src="game/routes.js"></script>
+<script src="game/art.js"></script>
+<script src="game/ui.js"></script>
+<script src="game/coin_roll.js"></script>
+<script src="game/tutorial_catalog.js"></script>
+<script src="game/shop_price_settings.js"></script>
+<script src="game/shop_prices.js"></script>
+<script src="game/diet_bonus_settings.js"></script>
+<script src="game/diet_bonuses.js"></script>
+<script src="game/diet.js"></script>
+<script src="game/supply_value_settings.js"></script>
+<script src="game/supplies.js"></script>
+<script src="game/profile.js"></script>
+<script src="game/pickup_value_settings.js"></script>
+<script src="game/pickups.js"></script>
+<script src="game/stone_wall.js"></script>
+<script src="game/run_wake.js"></script>
+<script src="game/run_sweat.js"></script>
+<script src="game/backdrop_mist.js"></script>
+<script src="game/run_control_art.js"></script>
+<script src="game/station_quiz.js"></script>
+<script src="game/run.js"></script>
+<script src="game/challenge.js"></script>
+<script src="game/diet_screen.js"></script>
+<script src="game/test_panel.js"></script>
+<script src="game/title_runner.js"></script>
+<script src="game/loadout.js"></script>
+<script src="game/outdoor_tutorial.js"></script>
+<script src="game/game.js"></script>
+<script src="runtime/player.js"></script>
+</body>
+</html>
