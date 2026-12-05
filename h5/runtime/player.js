@@ -1,6 +1,6 @@
 (() => {
   const {canvas,viewport,Engine,Vector2:V}=G;
-  const stage=document.querySelector('#stage'),loading=document.querySelector('#loading');
+  const stage=document.querySelector('#stage');
   // Pointer events drive gameplay. Cancel the parallel native gestures only inside the game.
   function suppressBrowserGesture(event){if(event.cancelable)event.preventDefault();}
   for(const type of ['selectstart','dragstart','contextmenu','touchstart','touchmove','touchend','gesturestart','gesturechange','gestureend']){
@@ -25,7 +25,7 @@
     if(n._dead||!n._attached)return;
     fn(n);for(const c of [...n.children])walk(c,fn);
   }
-  function fail(error){cancelAnimationFrame(frame);loading.hidden=false;loading.querySelector('span').textContent='运行出错 · '+(error?.message??error);console.error(error);}
+  function fail(error){cancelAnimationFrame(frame);G.showLoadingError(error);console.error(error);}
   function loop(now){
     try{size();
       const dt=Math.min(.133,Math.max(0,(now-(last||now))/1000));last=now;
@@ -148,9 +148,8 @@
   async function start(){
     const toyHost=window.toy||new URLSearchParams(location.search).get('toy')==='1'||/biliapp|biliDroid/i.test(navigator.userAgent)||/(^|\.)(bilibili\.com|hdslb\.com)$/.test(location.hostname)||/https:\/\/[^/]*(?:bilibili\.com|biligame\.com)\//.test(document.referrer);
     if(toyHost){const sdk=loadToySdk().catch(()=>null);window.toyCloudSave=createToyCloudSave(sdk);if(G.touch)void requestToyLandscape(sdk);}
-    await Promise.all([G.warm(),G.warmAudio(),G.migrate().catch(()=>{})]);
-    size();root=G.BrowserGame.new();G.root=root;await root.attach();
-    loading.hidden=true;frame=requestAnimationFrame(loop);canvas.focus({preventScroll:true});
+    await G.prepareStartup(async()=>{size();root=G.BrowserGame.new();G.root=root;await root.attach();});
+    frame=requestAnimationFrame(loop);canvas.focus({preventScroll:true});
   }
   start().catch(fail);
 })();

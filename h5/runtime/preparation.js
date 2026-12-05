@@ -22,6 +22,7 @@
 
   class ImageGroup {
     constructor(paths){this.paths=paths;this.ready=false;this.job=null;}
+    get completed(){return this.paths.reduce((sum,path)=>sum+Number(!!G.load(path).bitmap),0);}
     prepare(){
       if(this.ready)return Promise.resolve();
       if(!this.job){
@@ -34,7 +35,45 @@
     }
   }
   const title=new ImageGroup([...titlePaths]),menus=new ImageGroup(menuPaths),shopAndDiet=new ImageGroup(shopAndDietPaths);
-  G.warm=()=>Promise.all([title.prepare(),...['Diary','DiaryTitle','DiaryNumber'].map(f=>document.fonts.load('24px '+f))]);
+  const overlay=document.querySelector('#loading'),meter=document.querySelector('#load-meter');
+  const message=document.querySelector('#load-message'),percent=document.querySelector('#load-percent');
+  let refreshTimer;
+  function showProgress(label,read){
+    clearInterval(refreshTimer);
+    message.textContent=label;
+    const update=()=>{
+      const [done,total]=read();
+      const value=Math.floor(100*done/total);
+      meter.style.setProperty('--done',String(done/total));
+      meter.setAttribute('aria-valuenow',String(value));
+      percent.textContent=value+'%';
+    };
+    update();
+    refreshTimer=setInterval(update,80);
+    meter.hidden=false;overlay.hidden=false;
+  }
+  function hideProgress(){
+    clearInterval(refreshTimer);
+    overlay.hidden=true;
+  }
+  G.showLoadingError=error=>{
+    clearInterval(refreshTimer);
+    message.textContent='运行出错 · '+(error?.message??error);
+    percent.textContent='';meter.hidden=true;overlay.hidden=false;
+  };
+  G.prepareStartup=async attach=>{
+    const fonts=['Diary','DiaryTitle','DiaryNumber'];
+    // Font faces, sound preparation, local saves and scene initialization each count once.
+    const total=title.paths.length+fonts.length+3;
+    let finished=0;
+    const count=async task=>{await task;finished++;};
+    showProgress('正在准备开场画面…',()=>[title.completed+finished,total]);
+    await Promise.all([title.prepare(),...fonts.map(f=>count(document.fonts.load('24px '+f))),
+      count(G.warmAudio()),count(G.migrate().catch(()=>{}))]);
+    message.textContent='正在读取进度…';
+    await count(attach());
+    hideProgress();
+  };
 
   G.BrowserGame=class extends game {
     courseImages(){
@@ -55,25 +94,24 @@
       }
       return this.courseGroup;
     }
-    afterImages(group,message,enter){
+    afterImages(groups,label,enter){
       if(this.preparingScene)return;
-      if(group.ready){enter();return;}
+      if(groups.every(group=>group.ready)){enter();return;}
       this.preparingScene=true;
-      const overlay=document.querySelector('#loading'),label=overlay.querySelector('span');
-      const timer=setTimeout(()=>{label.textContent=message;overlay.hidden=false;},200);
-      const finish=()=>{clearTimeout(timer);overlay.hidden=true;this.preparingScene=false;};
-      group.prepare().then(()=>{finish();enter();},()=>{
+      const total=groups.reduce((sum,g)=>sum+g.paths.length,0);
+      const timer=setTimeout(()=>showProgress(label,()=>[groups.reduce((sum,g)=>sum+g.completed,0),total]),200);
+      const finish=()=>{clearTimeout(timer);hideProgress();this.preparingScene=false;};
+      const prepare=async()=>{for(const group of groups)await group.prepare();};
+      prepare().then(()=>{finish();enter();},()=>{
         finish();
         this._toast('图片加载失败，请检查网络后再试');
       });
     }
     _open(screen){
-      if(screen!=='title'&&screen!=='run'&&!menus.ready){
-        this.afterImages(menus,'正在准备游戏画面…',()=>this._open(screen));
-        return;
-      }
-      if((screen==='shop'||screen==='diet')&&!shopAndDiet.ready){
-        this.afterImages(shopAndDiet,'正在准备游戏画面…',()=>this._open(screen));
+      const special=screen==='shop'||screen==='diet';
+      if(screen!=='title'&&screen!=='run'&&(!menus.ready||(special&&!shopAndDiet.ready))){
+        const label=screen==='shop'?'正在准备商店…':screen==='diet'?'正在准备配餐…':'正在准备游戏画面…';
+        this.afterImages(special?[menus,shopAndDiet]:[menus],label,()=>this._open(screen));
         return;
       }
       super._open(screen);
@@ -86,9 +124,7 @@
     }
     _start(){
       if(G.is_instance_valid(this.run))return;
-      if(!menus.ready){this.afterImages(menus,'正在准备游戏画面…',()=>this._start());return;}
-      if(!shopAndDiet.ready){this.afterImages(shopAndDiet,'正在准备赛道…',()=>this._start());return;}
-      this.afterImages(this.courseImages(),'正在准备赛道…',()=>super._start());
+      this.afterImages([menus,shopAndDiet,this.courseImages()],'正在准备赛道…',()=>super._start());
     }
   };
 })();
